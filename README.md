@@ -50,3 +50,23 @@ The file is read from the repository's default branch.
 Required fields must exist and must not be null. Nested fields use dots,
 such as `weather.temperature`. The timestamp must include a timezone.
 Stale output or missing values fail; unavailable evidence is unknown.
+
+## Planned security checks
+
+Each scheduled scan will read open Dependabot alerts for monitored repositories.
+For changed public packages with a known version, Sentinel can cross-check OSV.
+Python Security Response Team advisories cover the deployed interpreter.
+A matching entry in CISA's Known Exploited Vulnerabilities catalog raises priority.
+
+For each match, record the advisory, component, observed version, evidence
+location, prerequisites, existing controls and available fix. Distinguish an
+affected version from confirmed application impact. Record missing evidence
+or unavailable feeds explicitly. Group advisory aliases into one finding.
+
+Review changes to credentials, approval handling, private data destinations
+and CI permissions when the proposed patch touches them. Check the exact
+third-party action revision and its permissions when it changes. Verify a fix
+with a focused regression check and the app's normal tests.
+
+Notify the owner privately when a finding becomes actionable or materially
+changes. Keep private dependency names, source and logs out of public lookups.
