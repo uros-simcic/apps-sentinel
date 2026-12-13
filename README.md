@@ -18,6 +18,11 @@ python scan.py validate --config config.example.json
 The demo exercises the scanner with three synthetic workflow scenarios:
 healthy, failed and unavailable. It makes no network requests.
 
+Run `python provider_preview.py` to replay synthetic provider and app outcomes.
+It shows the digest feature, SMTP acceptance, provider access and dated policy
+notices separately. The preview uses local fixtures and creates no repair drafts.
+Its receipt history and one-hour notice cache last for one replay.
+
 ## Current scope
 
 Implemented: configuration validation, owner identity checks, read-only
