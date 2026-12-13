@@ -26,11 +26,17 @@ def validate_test_scope(scope):
 
 def proposal_revision(record):
     if not isinstance(record, dict) or set(record) not in (
-        FIELDS, FIELDS | {"scope"},
+        FIELDS, FIELDS | {"scope"}, FIELDS | {"scope", "incident_id"},
     ):
         raise ValueError("Invalid proposal fields")
     if "scope" in record:
         validate_test_scope(record["scope"])
+    if "incident_id" in record:
+        incident_id = record["incident_id"]
+        if not isinstance(incident_id, str) or not re.fullmatch(
+            r"[0-9a-f]{64}", incident_id,
+        ):
+            raise ValueError("Invalid proposal incident ID")
     if any(
         not isinstance(record[field], str) or not record[field].strip()
         for field in FIELDS
