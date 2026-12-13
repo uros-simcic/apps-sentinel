@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from config import ConfigError
-from scan import main, scan
+from scan import main, plan_cycle, scan
 from state import StateError
 
 
@@ -126,6 +126,46 @@ class ScanTests(unittest.TestCase):
         loader.assert_called_once_with(api, config, 7)
         api.update_issue_body.assert_not_called()
         api.create_issue.assert_not_called()
+
+    def test_opt_in_episode_preview_keeps_pending_work_and_requires_real_recovery(self):
+        config = {**self.fixture(), "mode": "active"}
+        api = self.api()
+        previous = {"schema_version": 1, "checks": []}
+
+        def poll(status, detail):
+            with (
+                patch("scan.load_state", return_value=previous),
+                patch("scan.check_workflow", return_value=(status, detail)),
+            ):
+                return plan_cycle(config, api, 7, with_episode_preview=True)
+
+        first = poll("fail", "Stale")
+        active, = first["episode_preview"]["active"]
+        previous = {
+            "schema_version": 4,
+            "checks": [{"status": "fail", "incident_id": active["incident_id"]}],
+            "executions": [], "outbox": [], "episodes": [active],
+        }
+        repeated = poll("fail", "Stale")
+        self.assertEqual(repeated["repair_candidates"], [])
+        pending, = repeated["episode_preview"]["pending"]
+        self.assertEqual(pending["episode_id"], active["episode_id"])
+
+        unknown = poll("unknown", "No access")["episode_preview"]
+        self.assertEqual(unknown, {"active": [active], "pending": [], "recovered": []})
+        changed = poll("fail", "Failed")["episode_preview"]["active"][0]
+        self.assertEqual(changed["episode_id"], active["episode_id"])
+        self.assertNotEqual(changed["incident_id"], active["incident_id"])
+        recovered = poll("pass", "OK")["episode_preview"]
+        self.assertEqual(recovered["active"], [])
+        self.assertEqual(recovered["recovered"], [active["episode_id"]])
+
+        previous = {**previous, "checks": [], "episodes": recovered["active"]}
+        recurrence, = poll("fail", "Stale")["episode_preview"]["active"]
+        self.assertEqual(recurrence["incident_id"], active["incident_id"])
+        self.assertNotEqual(recurrence["episode_id"], active["episode_id"])
+        api.create_issue.assert_not_called()
+        api.update_issue_body.assert_not_called()
 
     def test_preview_uses_saved_state_without_updating_it(self):
         previous = {"schema_version": 1, "checks": []}

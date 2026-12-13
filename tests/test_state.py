@@ -184,6 +184,39 @@ class StateTests(unittest.TestCase):
         copied["outbox"][0]["status"] = "uncertain"
         self.assertEqual(state["outbox"][0]["status"], "pending")
 
+    def test_version_four_survives_execution_and_outbox_updates(self):
+        api, config, _, _, issue, original = self.fixture()
+        state = {**upgrade_outbox(original), "schema_version": 4, "episodes": [{
+            "app": "sample", "repo": "example-owner/sample", "check": "workflow",
+            "episode_id": "c" * 64, "incident_id": "a" * 64,
+        }]}
+        state["executions"].append(self.receipt())
+        state["outbox"].append(self.outbox_entry())
+        self.save_initial(api, config, state)
+        issue["body"] = api.update_issue_body.call_args.args[1]
+        self.assertEqual(load_state(api, config, 7), state)
+        for upgrade in (upgrade_state, upgrade_outbox):
+            copied = upgrade(state)
+            self.assertEqual(copied, state)
+            copied["episodes"][0]["incident_id"] = "d" * 64
+            self.assertEqual(state["episodes"][0]["incident_id"], "a" * 64)
+        self.assertNotIn("episodes", upgrade_outbox(original))
+
+    def test_invalid_or_duplicate_active_episode_stops_before_network(self):
+        api, config, _, _, _, original = self.fixture()
+        row = {
+            "app": "sample", "repo": "example-owner/sample", "check": "workflow",
+            "episode_id": "c" * 64, "incident_id": "a" * 64,
+        }
+        for rows in ([{**row, "episode_id": "invalid"}], [row, row],
+                     [row, {**row, "check": "second"}],
+                     [row, {**row, "episode_id": "d" * 64}]):
+            state = {**upgrade_outbox(original), "schema_version": 4, "episodes": rows}
+            with self.subTest(rows=rows), self.assertRaises(StateError):
+                self.save_initial(api, config, state)
+        api.get.assert_not_called()
+        api.update_issue_body.assert_not_called()
+
     def test_invalid_outbox_stops_before_network(self):
         entry = self.outbox_entry()
         for rows in (
