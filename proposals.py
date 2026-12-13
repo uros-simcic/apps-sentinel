@@ -4,6 +4,9 @@ import re
 
 FIELDS = {"repo", "base_sha", "summary", "explanation", "diff"}
 MAX_PROPOSAL_BYTES = 50000
+FIXTURE_REPO = "example-owner/weather-fixture"
+FIXTURE_PATH = "conditions.json"
+FIXTURE_PROFILE = "weather_fixture"
 SCOPE_FIELDS = {"operation", "base_branch", "test_profile", "test_profile_sha256"}
 
 
@@ -27,16 +30,31 @@ def validate_test_scope(scope):
 def proposal_revision(record):
     if not isinstance(record, dict) or set(record) not in (
         FIELDS, FIELDS | {"scope"}, FIELDS | {"scope", "incident_id"},
+        FIELDS | {"scope", "incident_id", "episode_id"},
+        FIELDS | {"scope", "incident_id", "episode_id", "validation"},
     ):
         raise ValueError("Invalid proposal fields")
     if "scope" in record:
         validate_test_scope(record["scope"])
-    if "incident_id" in record:
-        incident_id = record["incident_id"]
-        if not isinstance(incident_id, str) or not re.fullmatch(
-            r"[0-9a-f]{64}", incident_id,
+    if "validation" in record:
+        evidence = record["validation"]
+        if (
+            record["repo"] != FIXTURE_REPO
+            or record["scope"]["test_profile"] != FIXTURE_PROFILE
+            or not isinstance(evidence, dict)
+            or set(evidence) != {"baseline_sha256", "candidate_sha256"}
+            or any(
+                not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{64}", value)
+                for value in evidence.values()
+            )
+            or evidence["baseline_sha256"] == evidence["candidate_sha256"]
         ):
-            raise ValueError("Invalid proposal incident ID")
+            raise ValueError("Invalid fixture validation evidence")
+    for key in ("incident_id", "episode_id"):
+        if key in record and (
+            not isinstance(record[key], str) or not re.fullmatch(r"[0-9a-f]{64}", record[key])
+        ):
+            raise ValueError("Invalid proposal " + key)
     if any(
         not isinstance(record[field], str) or not record[field].strip()
         for field in FIELDS

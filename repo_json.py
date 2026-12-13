@@ -7,6 +7,7 @@ from urllib.parse import quote
 
 from checks import check_json
 from github_client import APIError
+from weather_pilot import check_weather
 
 MAX_JSON_BYTES = 65536
 
@@ -29,6 +30,15 @@ def _finite_float(value):
     if not isfinite(number):
         raise ValueError("Application JSON number is out of range")
     return number
+
+
+def decode_application_json(raw):
+    return json.loads(
+        raw.decode("utf-8"),
+        object_pairs_hook=_unique_object,
+        parse_constant=_invalid_constant,
+        parse_float=_finite_float,
+    )
 
 
 def check_repo_json(api, check, now=None):
@@ -59,14 +69,12 @@ def check_repo_json(api, check, now=None):
         return "unknown", "Repository JSON exceeds size limit"
 
     try:
-        data = json.loads(
-            raw.decode("utf-8"),
-            object_pairs_hook=_unique_object,
-            parse_constant=_invalid_constant,
-            parse_float=_finite_float,
-        )
+        data = decode_application_json(raw)
     except (ValueError, RecursionError):
         return "fail", "Application output is invalid JSON"
+
+    if check.get("kind") == "weather_now":
+        return check_weather(data, now)
 
     return check_json(
         data, check["required_fields"], check["timestamp_field"],

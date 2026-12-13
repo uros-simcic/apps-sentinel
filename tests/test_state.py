@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import Mock
 
 from state import (
-    StateError, load_state, save_state, upgrade_outbox, upgrade_state,
+    StateError, load_state, save_state, upgrade_outbox, upgrade_state, writer_lock,
 )
 
 
@@ -41,6 +41,15 @@ class StateTests(unittest.TestCase):
         save_state(
             api, config, 7, state, expected={"schema_version": 1, "checks": []},
         )
+
+    def test_second_local_writer_fails_closed(self):
+        _, config, _, _, _, _ = self.fixture()
+        with writer_lock(config, 7):
+            with self.assertRaisesRegex(StateError, "Another local state writer"):
+                with writer_lock(config, 7):
+                    self.fail("Concurrent writer entered")
+        with writer_lock(config, 7):
+            pass
 
     def test_stale_snapshot_cannot_overwrite_newer_state(self):
         api, config, _, _, issue, previous = self.fixture()

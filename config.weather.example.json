@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "mode": "preview",
+  "owner_login": "uros-simcic",
+  "owner_id": 46607851,
+  "control_repo": "uros-simcic/example-private-sentinel-control",
+  "apps": [{
+    "id": "weather-app",
+    "repo": "uros-simcic/weather-app",
+    "checks": [{
+      "id": "current-conditions",
+      "kind": "weather_now",
+      "repo": "uros-simcic/weather-app",
+      "path": "docs/now.json",
+      "max_age_hours": 2
+    }]
+  }]
+}

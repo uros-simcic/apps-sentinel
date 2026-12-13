@@ -23,6 +23,17 @@ def format_test_scope(scope):
     )
 
 
+def format_validation(proposal):
+    evidence = proposal.get("validation")
+    if evidence is None:
+        return "The proposed code has not been executed."
+    return (
+        "Offline synthetic weather check: baseline failed and exact candidate passed.\n"
+        f"Baseline SHA-256: {evidence['baseline_sha256']}\n"
+        f"Candidate SHA-256: {evidence['candidate_sha256']}"
+    )
+
+
 def render_proposal(proposal):
     validate_proposal(proposal)
     parts = [
@@ -46,6 +57,10 @@ def render_proposal(proposal):
             "json",
         ),
     ]
+    if "validation" in proposal:
+        parts.insert(-1, "### Fixture validation\n\n" + _block(
+            format_validation(proposal), "text",
+        ))
     if "scope" in proposal:
         parts.insert(-1, "### Approval scope\n\n" + _block(
             format_test_scope(proposal["scope"]), "text",

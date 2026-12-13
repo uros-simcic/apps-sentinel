@@ -8,7 +8,7 @@ from state import StateError
 
 
 class ExecutionClaimTests(unittest.TestCase):
-    CONFIG = {"mode": "active"}
+    CONFIG = {**json.loads(Path("config.example.json").read_text()), "mode": "active"}
     APPROVED = {
         "proposal": {"revision": "b" * 64},
         "comment_id": 1,

@@ -56,5 +56,10 @@ def preview_episodes(previous, checks):
                 "incident_id": row["incident_id"],
                 "episode_id": episode_id,
             }
+            if current and "review" in current and (
+                current["incident_id"] == row["incident_id"]
+                or current["review"]["disposition"] == "reject"
+            ):
+                active[identity]["review"] = dict(current["review"])
             pending.append({**row, "episode_id": episode_id})
     return {"active": list(active.values()), "pending": pending, "recovered": recovered}

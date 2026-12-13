@@ -13,6 +13,7 @@ from scan import plan_cycle
 from sources import (
     MAX_SOURCE_FILES, prepare_repair, read_sources, render_repair, validate_repair_answer,
 )
+from weather_pilot import validate_repair_target
 
 
 REQUEST_FIELDS = {"incident_id", "base_sha", "paths", "allowed_paths", "scope"}
@@ -29,21 +30,23 @@ def _current_candidate(config, api, state_issue, request):
 
     report = plan_cycle(config, api, state_issue)
     matches = [
-        candidate for candidate in report["repair_candidates"]
+        candidate for candidate in report.get("episode_draft_candidates", report["repair_candidates"])
         if candidate["incident_id"] == incident_id
     ]
     if len(matches) != 1:
         raise ValueError("Incident is not a new repair candidate")
 
+    validate_repair_target(matches[0], request)
     return matches[0]
 
 
 def draft_for_incident(config, api, state_issue, request, answer):
     candidate = _current_candidate(config, api, state_issue, request)
+    binding = {"episode_id": candidate["episode_id"]} if "episode_id" in candidate else {}
     return prepare_repair(
         api, config, candidate["repo"], request["base_sha"],
         request["paths"], request["allowed_paths"], answer,
-        scope=request["scope"], incident_id=candidate["incident_id"],
+        scope=request["scope"], incident_id=candidate["incident_id"], **binding,
     )
 
 
@@ -114,7 +117,7 @@ def draft_with_openrouter(config, api, state_issue, request, context, router):
             raise ValueError("Hosted edit exceeds an approved excerpt")
     proposal = render_repair(
         bundle, request["allowed_paths"], answer, scope=scope,
-        incident_id=candidate["incident_id"],
+        incident_id=candidate["incident_id"], episode_id=candidate.get("episode_id"),
     )
     return proposal, model
 

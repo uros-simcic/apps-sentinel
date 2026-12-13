@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from config import ConfigError
-from scan import main, plan_cycle, scan
+from scan import checkpoint_cycle, main, plan_cycle, scan
 from state import StateError
 
 
@@ -166,6 +166,43 @@ class ScanTests(unittest.TestCase):
         self.assertNotEqual(recurrence["episode_id"], active["episode_id"])
         api.create_issue.assert_not_called()
         api.update_issue_body.assert_not_called()
+
+    def test_checkpoint_retains_pending_episode_over_restart(self):
+        config = {**self.fixture(), "mode": "active"}
+        api = self.api()
+        previous = {"schema_version": 1, "checks": []}
+
+        def save(api, config, issue, state, *, expected):
+            nonlocal previous
+            self.assertEqual(expected, previous)
+            previous = json.loads(json.dumps(state))
+
+        def poll(status, detail):
+            with (
+                patch("scan.load_state", return_value=previous),
+                patch("scan.save_state", side_effect=save) as writer,
+                patch("scan.check_workflow", return_value=(status, detail)),
+            ):
+                report = checkpoint_cycle(config, api, 7)
+            return report, writer.call_count
+
+        first, writes = poll("fail", "Stale")
+        self.assertEqual(writes, 1)
+        self.assertEqual(previous["schema_version"], 4)
+        opened, = previous["episodes"]
+        repeated, writes = poll("fail", "Stale")
+        self.assertEqual(writes, 0)
+        self.assertFalse(repeated["repair_candidates"])
+        pending, = repeated["episode_preview"]["pending"]
+        self.assertEqual(pending["episode_id"], opened["episode_id"])
+
+        poll("unknown", "No access")
+        self.assertEqual(previous["episodes"], [opened])
+        poll("pass", "OK")
+        self.assertEqual(previous["episodes"], [])
+        recurred, _ = poll("fail", "Stale")
+        self.assertEqual(previous["episodes"][0]["incident_id"], opened["incident_id"])
+        self.assertNotEqual(previous["episodes"][0]["episode_id"], opened["episode_id"])
 
     def test_preview_uses_saved_state_without_updating_it(self):
         previous = {"schema_version": 1, "checks": []}
