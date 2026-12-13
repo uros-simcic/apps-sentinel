@@ -7,7 +7,7 @@ MAX_PROPOSAL_BYTES = 50000
 SCOPE_FIELDS = {"operation", "base_branch", "test_profile", "test_profile_sha256"}
 
 
-def _validate_scope(scope):
+def validate_test_scope(scope):
     if (
         not isinstance(scope, dict)
         or set(scope) != SCOPE_FIELDS
@@ -30,7 +30,7 @@ def proposal_revision(record):
     ):
         raise ValueError("Invalid proposal fields")
     if "scope" in record:
-        _validate_scope(record["scope"])
+        validate_test_scope(record["scope"])
     if any(
         not isinstance(record[field], str) or not record[field].strip()
         for field in FIELDS

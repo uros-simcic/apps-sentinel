@@ -23,6 +23,43 @@ It shows the digest feature, SMTP acceptance, provider access and dated policy
 notices separately. The preview uses local fixtures and creates no repair drafts.
 Its receipt history and one-hour notice cache last for one replay.
 
+## Draft a fix for owner review
+
+A scan makes zero model calls. To draft from a current repair candidate,
+use your active config, private state issue number, and trusted draft request.
+The request supplies the incident ID, pinned base SHA, reviewed paths, and
+test-only approval scope.
+
+```sh
+python draft.py --state-issue 7 --request request.json --answer candidate.json
+python draft.py --state-issue 7 --request request.json --openrouter public-context.json
+```
+
+The OpenRouter option sends your reviewed synthetic symptom and selected public
+code lines to the free router. Use a public monitored source repository and its
+current public branch head. OpenRouter can select a different free model for
+each attempt. Review all excerpts before opting in.
+
+```json
+{
+  "symptom": "The synthetic fixture emits the old value",
+  "excerpts": [{"path": "app.py", "start": 1, "end": 1}]
+}
+```
+
+Supply `READ_TOKEN` and, for the hosted option, `OPENROUTER_API_KEY` through
+your local environment. Use a dedicated unfunded OpenRouter account with paid
+routing and auto top-ups disabled. Keep keys, private issue details, logs, and
+customer data out of the context file. Use the manual answer file for private
+incidents. Check [OpenRouter's published limits](https://openrouter.ai/docs/api_reference/limits)
+before enabling the hosted option.
+
+One invocation sends at most one completion request on `openrouter/free`.
+An unavailable route, billing block, rate limit, or invalid edit ends the
+attempt. A successful draft prints the review proposal as JSON. For the hosted
+option, the reported model ID appears on stderr when available. Review the
+rendered diff and approval scope before using the proposal.
+
 ## Current scope
 
 Implemented: configuration validation, owner identity checks, read-only
