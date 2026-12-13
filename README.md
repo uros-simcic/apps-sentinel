@@ -149,6 +149,16 @@ public Weather App data. It requires no model or app credentials
 and has read-only repository access. Use the private control issue
 for repair proposals and approval.
 
+
+On December 13, 2026, the pilot detected stale station readings while
+forecasts remained usable. The monitor’s first live run recorded the
+failure. Weather App merged a Verified change that moves publisher starts
+to minutes 7, 22, 37, and 52. Fresh station readings on the deployed site
+were still unverified at the close of this check.
+
+[First live monitor run](https://github.com/uros-simcic/apps-sentinel/actions/runs/49115073806) ·
+[Verified publisher change](https://github.com/uros-simcic/weather-app/commit/1456a08cdaeb5c4071ae1d2a69a22403e5bbc07e)
+
 ## Planned security checks
 
 Each scheduled scan will read open Dependabot alerts for monitored repositories.
