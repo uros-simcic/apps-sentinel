@@ -56,13 +56,15 @@ def _validate(state):
         raise StateError("Invalid state document")
     version = state.get("schema_version")
     expected = {"schema_version", "checks"}
-    if version in (2, 3):
+    if version in (2, 3, 4):
         expected.add("executions")
-    if version == 3:
+    if version in (3, 4):
         expected.add("outbox")
+    if version == 4:
+        expected.add("episodes")
     if (
         type(version) is not int
-        or version not in (1, 2, 3)
+        or version not in (1, 2, 3, 4)
         or set(state) != expected
         or not isinstance(state["checks"], list)
     ):
@@ -80,11 +82,37 @@ def _validate(state):
         ):
             raise StateError("Invalid or duplicate state incident")
         seen.add(row["incident_id"])
-    if version in (2, 3):
+    if version >= 2:
         _validate_executions(state["executions"])
-    if version == 3:
+    if version >= 3:
         _validate_outbox(state["outbox"])
+    if version == 4:
+        _validate_episodes(state["episodes"])
     return state
+
+
+def _validate_episodes(rows):
+    if not isinstance(rows, list):
+        raise StateError("Invalid active episodes")
+    patterns = {
+        "app": r"[A-Za-z0-9_-]+",
+        "repo": r"[a-z0-9-]+/[a-z0-9_.-]+",
+        "check": r"[A-Za-z0-9_-]+",
+        "episode_id": r"[0-9a-f]{64}",
+        "incident_id": r"[0-9a-f]{64}",
+    }
+    checks, episode_ids = set(), set()
+    for row in rows:
+        if not isinstance(row, dict) or set(row) != set(patterns) or any(
+            not isinstance(row[key], str) or not re.fullmatch(pattern, row[key])
+            for key, pattern in patterns.items()
+        ):
+            raise StateError("Invalid active episode")
+        identity = (row["app"], row["repo"], row["check"])
+        if identity in checks or row["episode_id"] in episode_ids:
+            raise StateError("Duplicate active episode")
+        checks.add(identity)
+        episode_ids.add(row["episode_id"])
 
 
 def _validate_executions(receipts):
@@ -143,20 +171,22 @@ def _validate_outbox(rows):
 def upgrade_state(state):
     _validate(state)
     result = {
-        "schema_version": 3 if state["schema_version"] == 3 else 2,
+        "schema_version": max(2, state["schema_version"]),
         "checks": [dict(row) for row in state["checks"]],
         "executions": [
             dict(row) for row in state.get("executions", [])
         ],
     }
-    if state["schema_version"] == 3:
+    if state["schema_version"] >= 3:
         result["outbox"] = [dict(row) for row in state["outbox"]]
+    if state["schema_version"] == 4:
+        result["episodes"] = [dict(row) for row in state["episodes"]]
     return result
 
 
 def upgrade_outbox(state):
     result = upgrade_state(state)
-    result["schema_version"] = 3
+    result["schema_version"] = max(3, result["schema_version"])
     result.setdefault("outbox", [])
     return result
 
