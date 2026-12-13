@@ -7,7 +7,7 @@ import sys
 from checks import check_workflow
 from config import ConfigError, load, validate
 from github_client import APIError, GitHub
-from incidents import incident_key, new_incidents
+from incidents import incident_key, new_incidents, preview_episodes
 from repo_json import check_repo_json
 from state import load_state
 
@@ -19,7 +19,7 @@ def scan(config, api, previous=None):
     return _scan(config, api, previous)
 
 
-def plan_cycle(config, api, state_issue):
+def plan_cycle(config, api, state_issue, *, with_episode_preview=False):
     validate(config)
     if config["mode"] != "active":
         raise ConfigError("Planning requires active configuration")
@@ -28,6 +28,10 @@ def plan_cycle(config, api, state_issue):
     previous = load_state(api, config, state_issue)
     report = _scan(config, api, previous)
     report["mode"] = "plan"
+    if with_episode_preview:
+        report["episode_preview"] = preview_episodes(
+            previous.get("episodes", []), report["checks"],
+        )
     return report
 
 
@@ -95,7 +99,11 @@ def main(argv=None):
         "--state-issue", type=int,
         help="Read previous incidents from a private state issue",
     )
+    parser.add_argument("--preview-episodes", action="store_true",
+                        help="Project failure episodes without saving state")
     args = parser.parse_args(argv)
+    if args.preview_episodes and args.command != "plan":
+        parser.error("--preview-episodes requires plan")
 
     try:
         config = validate(load(args.config))
@@ -110,7 +118,9 @@ def main(argv=None):
             ):
                 raise ConfigError("Planning requires active mode and a state issue")
             api = GitHub(os.environ.get("READ_TOKEN"))
-            report = plan_cycle(config, api, args.state_issue)
+            report = plan_cycle(
+                config, api, args.state_issue, with_episode_preview=args.preview_episodes,
+            )
         else:
             if config["mode"] != "preview":
                 raise ConfigError("Only preview scans are currently supported")

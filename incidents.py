@@ -1,5 +1,6 @@
 import hashlib
 import json
+from secrets import token_hex
 
 
 def incident_key(result):
@@ -30,3 +31,30 @@ def new_incidents(report, previous):
         if result["status"] in ("fail", "unknown")
         and result["incident_id"] not in known
     ]
+
+
+def _check_identity(row):
+    return row["app"], row["repo"].casefold(), row["check"]
+
+
+def preview_episodes(previous, checks):
+    """Project active failures from complete, confirmed check outcomes."""
+    active = {_check_identity(row): dict(row) for row in previous}
+    pending = []
+    recovered = []
+    for row in checks:
+        identity = _check_identity(row)
+        current = active.get(identity)
+        if row["status"] == "pass" and current is not None:
+            recovered.append(active.pop(identity)["episode_id"])
+        elif row["status"] == "fail":
+            episode_id = current["episode_id"] if current else token_hex(32)
+            active[identity] = {
+                "app": row["app"],
+                "repo": row["repo"].casefold(),
+                "check": row["check"],
+                "incident_id": row["incident_id"],
+                "episode_id": episode_id,
+            }
+            pending.append({**row, "episode_id": episode_id})
+    return {"active": list(active.values()), "pending": pending, "recovered": recovered}
