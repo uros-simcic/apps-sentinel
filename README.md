@@ -135,8 +135,19 @@ checks the observation time independently of publication time. Pilot drafts
 may edit `pipeline/fetch_obs.py`. The recovery probe reads the same public
 JSON contract from the deployed site.
 
-The read-only public probe in `weather_pilot.probe_recovery()`
-applies that same check to the deployed JSON response.
+Run `python3 -B weather_monitor.py` to check the deployed JSON from
+the public site. It emits only the app ID, status and a fixed reason.
+Exit codes are 0 for fresh station readings, 1 for an observed failure
+or fallback, and 2 when the response cannot establish the state. A
+failure here concerns station readings. Forecasts can still be usable.
+
+The Weather monitor workflow runs on the default branch at minute 27
+of each hour. It also runs on pushes that change the monitor or its
+workflow and can be dispatched manually. GitHub may delay or drop
+scheduled runs. The public run records only the probe result for
+public Weather App data. It requires no model or app credentials
+and has read-only repository access. Use the private control issue
+for repair proposals and approval.
 
 ## Planned security checks
 

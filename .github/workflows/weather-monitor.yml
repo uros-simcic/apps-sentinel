@@ -1,0 +1,30 @@
+name: Weather monitor
+
+on:
+  schedule:
+    - cron: "27 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/weather-monitor.yml"
+      - "weather_monitor.py"
+      - "weather_pilot.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weather-monitor
+  cancel-in-progress: false
+
+jobs:
+  station-freshness:
+    if: github.repository == 'uros-simcic/apps-sentinel' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -B weather_monitor.py
