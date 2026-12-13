@@ -149,16 +149,19 @@ def validate_repair_answer(answer):
 
 
 def prepare_repair(
-    api, config, repo, base_sha, paths, allowed_paths, answer, *, scope=None
+    api, config, repo, base_sha, paths, allowed_paths, answer, *,
+    scope=None, incident_id=None,
 ):
     validate_repair_answer(answer)
     bundle = read_sources(
         api, config, repo, base_sha, paths, allowed_paths
     )
-    return render_repair(bundle, allowed_paths, answer, scope=scope)
+    return render_repair(
+        bundle, allowed_paths, answer, scope=scope, incident_id=incident_id,
+    )
 
 
-def render_repair(bundle, allowed_paths, answer, *, scope=None):
+def render_repair(bundle, allowed_paths, answer, *, scope=None, incident_id=None):
     repair = build_edits(
         answer["edits"], bundle["sources"], allowed_paths
     )
@@ -171,6 +174,8 @@ def render_repair(bundle, allowed_paths, answer, *, scope=None):
     }
     if scope is not None:
         record["scope"] = scope
+    if incident_id is not None:
+        record["incident_id"] = incident_id
     proposal = make_proposal(record)
     render_proposal(proposal)
     return proposal

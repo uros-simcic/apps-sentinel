@@ -33,6 +33,7 @@ class DraftTests(unittest.TestCase):
         prepare.assert_called_once_with(
             self.api, self.config, "example-owner/example-app", "b" * 40,
             ["app.py"], ["app.py"], self.answer, scope=self.request["scope"],
+            incident_id=self.candidate["incident_id"],
         )
 
     def test_mismatched_or_ambiguous_incident_stops_before_preparing_patch(self):

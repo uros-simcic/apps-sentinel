@@ -43,7 +43,7 @@ def draft_for_incident(config, api, state_issue, request, answer):
     return prepare_repair(
         api, config, candidate["repo"], request["base_sha"],
         request["paths"], request["allowed_paths"], answer,
-        scope=request["scope"],
+        scope=request["scope"], incident_id=candidate["incident_id"],
     )
 
 
@@ -112,7 +112,10 @@ def draft_with_openrouter(config, api, state_issue, request, context, router):
             or not edit["old_text"] or edit["old_text"] not in excerpts[edit["path"]]["text"]
         ):
             raise ValueError("Hosted edit exceeds an approved excerpt")
-    proposal = render_repair(bundle, request["allowed_paths"], answer, scope=scope)
+    proposal = render_repair(
+        bundle, request["allowed_paths"], answer, scope=scope,
+        incident_id=candidate["incident_id"],
+    )
     return proposal, model
 
 

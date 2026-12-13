@@ -67,6 +67,32 @@ class ProposalTests(unittest.TestCase):
                     **proposal, "scope": {**scope, field: value},
                 })
 
+    def test_incident_is_bound_to_the_reviewed_revision(self):
+        scope = {
+            "operation": "test_only",
+            "base_branch": "release/v1.2",
+            "test_profile": "weather-checks",
+            "test_profile_sha256": "b" * 64,
+        }
+        scoped = {**self.fixture(), "scope": scope}
+        historical = make_proposal(scoped)
+        self.assertEqual(
+            historical["revision"],
+            "e23d704ee5315854729e6deec8a3db01c75fac00424a5975c0d69e5a19066eaa",
+        )
+        self.assertEqual(parse_proposal(render_proposal(historical)), historical)
+        proposal = make_proposal({**scoped, "incident_id": "a" * 64})
+        self.assertEqual(parse_proposal(render_proposal(proposal)), proposal)
+        for record in (scoped, {**scoped, "incident_id": "b" * 64}):
+            self.assertNotEqual(make_proposal(record)["revision"], proposal["revision"])
+            with self.assertRaises(ValueError):
+                validate_proposal({**record, "revision": proposal["revision"]})
+        for bad_id in (None, "A" * 64, "a" * 63, "g" * 64):
+            with self.subTest(bad_id=bad_id), self.assertRaises(ValueError):
+                make_proposal({**scoped, "incident_id": bad_id})
+        with self.assertRaises(ValueError):
+            make_proposal({**self.fixture(), "incident_id": "a" * 64})
+
     def test_invalid_or_oversized_records_are_rejected(self):
         for change in (
             {"repo": "../other"},
