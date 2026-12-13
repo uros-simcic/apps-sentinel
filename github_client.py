@@ -33,7 +33,7 @@ class GitHub:
     def _get(self, path):
         return self._request(path)
 
-    def _request(self, path, body=None, title=None):
+    def _request(self, path, body=None, title=None, *, authenticate=True):
         if (
             not isinstance(path, str)
             or not path.startswith("/")
@@ -55,12 +55,14 @@ class GitHub:
             "POST" if title is not None
             else "PATCH" if body is not None else "GET"
         )
-        request = Request(API + path, data=data, headers={
+        headers = {
             "Accept": "application/vnd.github+json",
-            "Authorization": "Bearer " + self.token,
             "X-GitHub-Api-Version": "2022-11-28",
             "User-Agent": "Apps-Sentinel",
-        }, method=method)
+        }
+        if authenticate:
+            headers["Authorization"] = "Bearer " + self.token
+        request = Request(API + path, data=data, headers=headers, method=method)
 
         try:
             with self.opener.open(request, timeout=15) as response:
@@ -82,6 +84,9 @@ class GitHub:
 
     def get(self, path):
         return self._get(path)[0]
+
+    def get_public(self, path):
+        return self._request(path, authenticate=False)[0]
 
     def update_issue_body(self, path, body):
         if not isinstance(path, str) or not re.fullmatch(

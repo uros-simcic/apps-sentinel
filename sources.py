@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import re
+from urllib.parse import quote
 
 from config import validate
 from edits import MAX_FILE_BYTES, build_edits, validate_edit_path
@@ -11,7 +12,7 @@ MAX_SOURCE_FILES = 8
 MAX_SOURCE_BYTES = 120 * 1024
 
 
-def read_sources(api, config, repo, base_sha, paths, allowed_paths):
+def read_sources(api, config, repo, base_sha, paths, allowed_paths, *, public_branch=None):
     validate(config)
     targets = {
         name.casefold()
@@ -42,7 +43,26 @@ def read_sources(api, config, repo, base_sha, paths, allowed_paths):
         raise ValueError("Source credential does not match owner")
 
     base = "/repos/" + repo
-    commit = api.get(base + "/commits/" + base_sha)
+    get = api.get
+    if public_branch is not None:
+        get = api.get_public
+        metadata = get(base)
+        if (
+            not isinstance(metadata, dict) or metadata.get("visibility") != "public"
+            or metadata.get("private") is not False
+            or not isinstance(metadata.get("full_name"), str)
+            or metadata["full_name"].casefold() != repo.casefold()
+        ):
+            raise ValueError("Hosted drafting requires a public repository")
+        branch = get(base + "/branches/" + quote(public_branch, safe=""))
+        if (
+            not isinstance(branch, dict) or branch.get("name") != public_branch
+            or not isinstance(branch.get("commit"), dict)
+            or branch["commit"].get("sha") != base_sha
+        ):
+            raise ValueError("Hosted draft base is no longer the public branch head")
+
+    commit = get(base + "/commits/" + base_sha)
     try:
         tree_sha = commit["commit"]["tree"]["sha"]
     except (KeyError, TypeError):
@@ -54,7 +74,7 @@ def read_sources(api, config, repo, base_sha, paths, allowed_paths):
     ):
         raise ValueError("Source commit does not match requested base")
 
-    tree = api.get(base + "/git/trees/" + tree_sha + "?recursive=1")
+    tree = get(base + "/git/trees/" + tree_sha + "?recursive=1")
     if (
         not isinstance(tree, dict)
         or tree.get("sha") != tree_sha
@@ -82,7 +102,7 @@ def read_sources(api, config, repo, base_sha, paths, allowed_paths):
         ):
             raise ValueError("Source must be a bounded regular file")
 
-        blob = api.get(base + "/git/blobs/" + entry["sha"])
+        blob = get(base + "/git/blobs/" + entry["sha"])
         try:
             if (
                 blob["sha"] != entry["sha"]
@@ -119,18 +139,26 @@ def read_sources(api, config, repo, base_sha, paths, allowed_paths):
     }
 
 
-def prepare_repair(
-    api, config, repo, base_sha, paths, allowed_paths, answer, *, scope=None
-):
+def validate_repair_answer(answer):
     if (
         not isinstance(answer, dict)
         or set(answer) != {"summary", "explanation", "edits"}
+        or not isinstance(answer["edits"], list)
     ):
         raise ValueError("Invalid repair answer")
 
+
+def prepare_repair(
+    api, config, repo, base_sha, paths, allowed_paths, answer, *, scope=None
+):
+    validate_repair_answer(answer)
     bundle = read_sources(
         api, config, repo, base_sha, paths, allowed_paths
     )
+    return render_repair(bundle, allowed_paths, answer, scope=scope)
+
+
+def render_repair(bundle, allowed_paths, answer, *, scope=None):
     repair = build_edits(
         answer["edits"], bundle["sources"], allowed_paths
     )
