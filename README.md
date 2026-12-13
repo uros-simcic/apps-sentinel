@@ -153,8 +153,11 @@ for repair proposals and approval.
 On December 13, 2026, the pilot detected stale station readings while
 forecasts remained usable. The monitor’s first live run recorded the
 failure. Weather App merged a Verified change that moves publisher starts
-to minutes 7, 22, 37, and 52. Fresh station readings on the deployed site
-were still unverified at the close of this check.
+to minutes 7, 22, 37, and 52. A [manual publisher run](https://github.com/uros-simcic/weather-app/actions/runs/49141182770)
+restored fresh station readings. The live page displayed the 18:20
+station observation, published at 18:33 Ljubljana time on December 13.
+This verifies recovery after the manual run. Scheduled publishing on
+the new cadence remains unverified.
 
 [First live monitor run](https://github.com/uros-simcic/apps-sentinel/actions/runs/49115073806) ·
 [Verified publisher change](https://github.com/uros-simcic/weather-app/commit/1456a08cdaeb5c4071ae1d2a69a22403e5bbc07e)
