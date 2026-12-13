@@ -77,6 +77,7 @@ class HostedDraftTests(unittest.TestCase):
         proposal, model = self.draft()
         self.assertIn('+value = "new"\n', proposal["diff"])
         self.assertEqual(proposal["scope"], self.request["scope"])
+        self.assertEqual(proposal["incident_id"], self.request["incident_id"])
         self.assertEqual(model, "example/fixed-model:free")
         self.opener.open.assert_called_once()
         request = self.opener.open.call_args.args[0]
