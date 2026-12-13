@@ -9,7 +9,7 @@ ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 MODEL = "openrouter/free"
 MAX_REQUEST_BYTES = 16384
 MAX_RESPONSE_BYTES = 65536
-MAX_OUTPUT_TOKENS = 2048
+MAX_OUTPUT_TOKENS = 4096
 SOCKET_TIMEOUT = 30
 
 TEXT = {"type": "string"}
@@ -69,8 +69,23 @@ def _response(raw):
     if not isinstance(choices, list) or len(choices) != 1:
         raise OpenRouterError("Invalid OpenRouter completion")
     choice = choices[0]
-    if not isinstance(choice, dict) or choice.get("finish_reason") != "stop":
-        raise OpenRouterError("Incomplete OpenRouter completion")
+    if not isinstance(choice, dict):
+        raise OpenRouterError("Invalid OpenRouter completion choice")
+    reason = choice.get("finish_reason")
+    if reason != "stop":
+        known = ("length", "content_filter", "tool_calls", "error")
+        label = reason if isinstance(reason, str) and reason in known else "unknown"
+        counts = []
+        usage = data.get("usage")
+        if isinstance(usage, dict):
+            details = usage.get("completion_tokens_details")
+            reasoning = details.get("reasoning_tokens") if isinstance(details, dict) else None
+            for field, value in (("completion_tokens", usage.get("completion_tokens")),
+                                 ("reasoning_tokens", reasoning)):
+                if type(value) is int and 0 <= value <= 1_000_000:
+                    counts.append(f"{field}={value}")
+        context = ", ".join([f"finish_reason={label}", *counts])
+        raise OpenRouterError(f"Incomplete OpenRouter completion ({context})")
     message = choice.get("message")
     if (
         not isinstance(message, dict) or message.get("refusal")

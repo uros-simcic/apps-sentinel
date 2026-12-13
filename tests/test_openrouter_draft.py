@@ -83,7 +83,7 @@ class HostedDraftTests(unittest.TestCase):
         self.assertEqual((request.full_url, request.get_method()), (ENDPOINT, "POST"))
         body = json.loads(request.data)
         self.assertEqual(body["model"], "openrouter/free")
-        self.assertEqual(body["max_tokens"], 2048)
+        self.assertEqual(body["max_tokens"], 4096)
         self.assertFalse(body["provider"]["allow_fallbacks"])
         public_context = json.loads(body["messages"][1]["content"])
         self.assertEqual(public_context["excerpts"]["app.py"], {
@@ -158,6 +158,29 @@ class HostedDraftTests(unittest.TestCase):
                 self.draft()
             self.opener.open.assert_called_once()
             self.assertNotIn("secret body", str(caught.exception))
+            self.api.update_issue_body.assert_not_called()
+
+    def test_incomplete_completion_reports_only_safe_metadata(self):
+        for reason, label in (
+            ("length", "length"), ("content_filter", "content_filter"),
+            ("error", "error"), ("tool_calls", "tool_calls"),
+            (None, "unknown"), ("private provider detail", "unknown"),
+        ):
+            self.opener.open.reset_mock()
+            response = json.loads(completion(self.answer, finish_reason=reason))
+            response["usage"] = {
+                "completion_tokens": 4096,
+                "completion_tokens_details": {"reasoning_tokens": 4096},
+            }
+            self.opener.open.return_value = BytesIO(json.dumps(response).encode())
+            with self.subTest(reason=reason), self.assertRaises(OpenRouterError) as caught:
+                self.draft()
+            self.assertEqual(
+                str(caught.exception),
+                f"Incomplete OpenRouter completion (finish_reason={label}, "
+                "completion_tokens=4096, reasoning_tokens=4096)",
+            )
+            self.opener.open.assert_called_once()
             self.api.update_issue_body.assert_not_called()
 
     def test_manual_cli_and_offline_scans_do_not_initialize_openrouter(self):
