@@ -6,7 +6,7 @@ import hashlib
 import re
 
 from config import validate
-from proposal_page import format_test_scope, render_proposal
+from proposal_page import format_test_scope, format_validation, render_proposal
 from proposal_store import load_proposal
 
 
@@ -72,7 +72,7 @@ def build_proposal_email(
         f"{proposal['explanation']}\n\n"
         f"Base commit: {proposal['base_sha']}\n"
         f"Proposal revision: {proposal['revision']}\n\n"
-        "Validation: the proposed code has not been executed.\n\n"
+        f"Validation: {format_validation(proposal)}\n\n"
         f"Proposed code:\n{proposal['diff']}\n"
         f"Approval scope:\n{scope_text}\n\n"
         f"Review and respond:\n{issue_url}\n\n"

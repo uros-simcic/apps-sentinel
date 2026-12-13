@@ -23,6 +23,15 @@ It shows the digest feature, SMTP acceptance, provider access and dated policy
 notices separately. The preview uses local fixtures and creates no repair drafts.
 Its receipt history and one-hour notice cache last for one replay.
 
+## Save a scan checkpoint
+
+`python scan.py plan --state-issue 7 --preview-episodes` previews failure episodes.
+In a deliberately configured private controller, `python scan.py checkpoint
+--state-issue 7` persists the observed checkpoint to the owner-controlled state
+issue using `STATE_TOKEN`. Use a single POSIX host for state writes. The local
+lock prevents overlapping checkpoint runs for the same issue on that host.
+The normal scan and plan commands remain read-only.
+
 ## Draft a fix for owner review
 
 A scan makes zero model calls. To draft from a current repair candidate,
@@ -92,6 +101,42 @@ The file is read from the repository's default branch.
 Required fields must exist and must not be null. Nested fields use dots,
 such as `weather.temperature`. The timestamp must include a timezone.
 Stale output or missing values fail; unavailable evidence is unknown.
+
+## Exercise a repair and recovery offline
+
+Run `python3 repair_demo.py` from the repository root. The fixture
+check opens a failure episode, builds a patch from a pinned source
+blob, and captures an email containing the exact diff and a private
+fixture issue link. A second scan keeps the episode. A repeated
+proposal and delivery reuse their receipts. The demo reads owner
+feedback, replaces the proposal, accepts approval of the replacement,
+reruns its pinned check, and confirms that the original failure
+clears after a simulated release.
+
+The fixture uses data-only validation. It does not execute proposed
+Python, call a model, contact GitHub, or send mail. The fixture
+validation profile only covers the synthetic JSON target.
+
+With a version 4 state issue, register and reconcile reviews through
+`review_cycle.py`. Checkpointing, review, delivery and execution
+receipts share a local writer lock. Run a single writer host per
+private state issue. Delivery of a current episode requires exact
+validation, and a started delivery without a receipt is treated as
+uncertain. Before running a live pilot, configure a private control
+issue and verified mail destination, and supply isolated validation
+for the Weather App producer patch.
+
+## Weather pilot
+
+`config.weather.example.json` shows the opt-in check for the published
+`docs/now.json` weather output. Use your own private control repository name.
+The check distinguishes fresh station readings from a forecast fallback and
+checks the observation time independently of publication time. Pilot drafts
+may edit `pipeline/fetch_obs.py`. The recovery probe reads the same public
+JSON contract from the deployed site.
+
+The read-only public probe in `weather_pilot.probe_recovery()`
+applies that same check to the deployed JSON response.
 
 ## Planned security checks
 

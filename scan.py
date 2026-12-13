@@ -9,7 +9,7 @@ from config import ConfigError, load, validate
 from github_client import APIError, GitHub
 from incidents import incident_key, new_incidents, preview_episodes
 from repo_json import check_repo_json
-from state import load_state
+from state import load_state, save_state, upgrade_outbox, writer_lock
 
 
 def scan(config, api, previous=None):
@@ -28,10 +28,44 @@ def plan_cycle(config, api, state_issue, *, with_episode_preview=False):
     previous = load_state(api, config, state_issue)
     report = _scan(config, api, previous)
     report["mode"] = "plan"
+    if previous["schema_version"] == 4:
+        ready = {
+            row["incident_id"]: row["episode_id"]
+            for row in previous["episodes"]
+            if row.get("review", {}).get("disposition") in (None, "feedback")
+        }
+        report["episode_draft_candidates"] = [
+            {**row, "episode_id": ready[row["incident_id"]]}
+            for row in report["checks"]
+            if row["status"] == "fail" and row["incident_id"] in ready
+        ]
     if with_episode_preview:
         report["episode_preview"] = preview_episodes(
             previous.get("episodes", []), report["checks"],
         )
+    return report
+
+
+def checkpoint_cycle(config, api, state_issue):
+    validate(config)
+    if config["mode"] != "active" or type(state_issue) is not int or state_issue <= 0:
+        raise ConfigError("Checkpointing requires active configuration and a state issue")
+
+    with writer_lock(config, state_issue):
+        previous = load_state(api, config, state_issue)
+        report = _scan(config, api, previous)
+        episodes = preview_episodes(previous.get("episodes", []), report["checks"])
+        state = upgrade_outbox(previous)
+        state["schema_version"] = 4
+        state["episodes"] = episodes["active"]
+        state["checks"] = [
+            {"status": row["status"], "incident_id": row["incident_id"]}
+            for row in report["checks"] if row["status"] in ("fail", "unknown")
+        ]
+        if state != previous:
+            save_state(api, config, state_issue, state, expected=previous)
+    report["mode"] = "checkpoint"
+    report["episode_preview"] = episodes
     return report
 
 
@@ -93,7 +127,7 @@ def _scan(config, api, previous):
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument("command", choices=("validate", "scan", "plan"))
+    parser.add_argument("command", choices=("validate", "scan", "plan", "checkpoint"))
     parser.add_argument("--config", default="config.json")
     parser.add_argument(
         "--state-issue", type=int,
@@ -111,16 +145,20 @@ def main(argv=None):
             print(json.dumps({"status": "valid", "mode": config["mode"]}))
             return 0
 
-        if args.command == "plan":
+        if args.command in ("plan", "checkpoint"):
             if (
                 config["mode"] != "active"
                 or args.state_issue is None or args.state_issue <= 0
             ):
-                raise ConfigError("Planning requires active mode and a state issue")
-            api = GitHub(os.environ.get("READ_TOKEN"))
-            report = plan_cycle(
-                config, api, args.state_issue, with_episode_preview=args.preview_episodes,
-            )
+                raise ConfigError("Active mode and a state issue are required")
+            if args.command == "checkpoint":
+                api = GitHub(os.environ.get("STATE_TOKEN"))
+                report = checkpoint_cycle(config, api, args.state_issue)
+            else:
+                api = GitHub(os.environ.get("READ_TOKEN"))
+                report = plan_cycle(
+                    config, api, args.state_issue, with_episode_preview=args.preview_episodes,
+                )
         else:
             if config["mode"] != "preview":
                 raise ConfigError("Only preview scans are currently supported")

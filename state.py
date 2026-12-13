@@ -1,5 +1,10 @@
+from contextlib import contextmanager
+from copy import deepcopy
+import hashlib
 import json
+import os
 import re
+import stat
 
 from config import validate_identity
 from github_client import MAX_ISSUE_BODY_BYTES
@@ -7,6 +12,37 @@ from github_client import MAX_ISSUE_BODY_BYTES
 
 class StateError(ValueError):
     pass
+
+
+@contextmanager
+def writer_lock(config, number):
+    """Serialize a private state issue's controller on this POSIX host."""
+    try:
+        import fcntl
+    except ImportError:
+        raise StateError("State writes require a POSIX host") from None
+    identity = f"{config['control_repo'].casefold()}:{number}".encode()
+    digest = hashlib.sha256(identity).hexdigest()
+    flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW
+    path = f"/tmp/apps-sentinel-{os.getuid()}-{digest}.lock"
+    try:
+        fd = os.open(path, flags, 0o600)
+    except OSError:
+        raise StateError("Cannot open local state writer lock") from None
+    try:
+        info = os.fstat(fd)
+        if (
+            not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != 0o600
+        ):
+            raise StateError("Invalid local state writer lock")
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise StateError("Another local state writer is already running") from None
+        yield
+    finally:
+        os.close(fd)
 
 
 def _owner(value, config):
@@ -103,16 +139,58 @@ def _validate_episodes(rows):
     }
     checks, episode_ids = set(), set()
     for row in rows:
-        if not isinstance(row, dict) or set(row) != set(patterns) or any(
+        if not isinstance(row, dict) or set(row) not in (set(patterns), {*patterns, "review"}) or any(
             not isinstance(row[key], str) or not re.fullmatch(pattern, row[key])
             for key, pattern in patterns.items()
         ):
             raise StateError("Invalid active episode")
+        if "review" in row:
+            _validate_episode_review(row["review"])
         identity = (row["app"], row["repo"], row["check"])
         if identity in checks or row["episode_id"] in episode_ids:
             raise StateError("Duplicate active episode")
         checks.add(identity)
         episode_ids.add(row["episode_id"])
+
+
+def _validate_episode_review(review):
+    if not isinstance(review, dict) or set(review) != {"issue", "revision", "disposition"}:
+        raise StateError("Invalid episode review")
+    disposition = review["disposition"]
+    issue = review["issue"]
+    revision = review["revision"]
+    if (
+        disposition not in ("publishing", "review", "feedback", "reject")
+        or not isinstance(revision, str) or not re.fullmatch(r"[0-9a-f]{64}", revision)
+        or (disposition == "publishing" and issue is not None)
+        or (disposition != "publishing" and (type(issue) is not int or issue <= 0))
+    ):
+        raise StateError("Invalid episode review")
+
+
+def current_episode(state, proposal):
+    incident = proposal.get("incident_id")
+    if state["schema_version"] != 4 or not any(
+        row["status"] == "fail" and row["incident_id"] == incident for row in state["checks"]
+    ):
+        raise StateError("Proposal has no confirmed active episode")
+    for episode in state["episodes"]:
+        if (
+            episode["episode_id"] == proposal.get("episode_id")
+            and episode["incident_id"] == incident
+            and episode["repo"] == proposal["repo"].casefold()
+        ):
+            return episode
+    raise StateError("Proposal has no confirmed active episode")
+
+
+def require_current_review(state, proposal, number):
+    if state["schema_version"] != 4 and "episode_id" not in proposal:
+        return
+    episode = current_episode(state, proposal)
+    review = episode.get("review", {})
+    if review != {"issue": number, "revision": proposal["revision"], "disposition": "review"}:
+        raise StateError("Proposal is no longer the current review")
 
 
 def _validate_executions(receipts):
@@ -180,7 +258,7 @@ def upgrade_state(state):
     if state["schema_version"] >= 3:
         result["outbox"] = [dict(row) for row in state["outbox"]]
     if state["schema_version"] == 4:
-        result["episodes"] = [dict(row) for row in state["episodes"]]
+        result["episodes"] = deepcopy(state["episodes"])
     return result
 
 

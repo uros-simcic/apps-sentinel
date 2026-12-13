@@ -6,7 +6,9 @@ from proposal_page import parse_proposal, render_proposal
 from state import load_state
 
 
-def publish_proposal(api, config, state_issue, proposal):
+def publish_proposal(
+    api, config, state_issue, proposal, *, create_if_missing=True, before_create=None,
+):
     validate(config)
     if config["mode"] != "active":
         raise ValueError("Proposal publishing requires active mode")
@@ -60,7 +62,16 @@ def publish_proposal(api, config, state_issue, proposal):
     if matches and matches[0].get("state") != "open":
         raise ValueError("Matching proposal is already closed")
 
-    created = matches[0] if matches else api.create_issue(path, title, body)
+    if matches:
+        if before_create is not None:
+            raise ValueError("An existing issue cannot start a new review")
+        created = matches[0]
+    else:
+        if not create_if_missing:
+            raise ValueError("No matching issue found after an uncertain creation attempt")
+        if before_create is not None:
+            before_create()
+        created = api.create_issue(path, title, body)
     if not isinstance(created, dict):
         raise ValueError("GitHub did not confirm proposal creation")
 

@@ -2,15 +2,22 @@ import re
 
 from config import validate
 from approval import check_approval
-from state import load_state, save_state, upgrade_state
+from state import load_state, require_current_review, save_state, upgrade_state, writer_lock
 
 
 def claim_execution(api, config, state_issue, number, revision):
+    validate(config)
+    with writer_lock(config, state_issue):
+        return _claim_execution(api, config, state_issue, number, revision)
+
+
+def _claim_execution(api, config, state_issue, number, revision):
     approved = check_approval(
         api, config, state_issue, number, revision
     )
     previous = load_state(api, config, state_issue)
     state = upgrade_state(previous)
+    require_current_review(state, approved["proposal"], number)
     comment_id = approved["comment_id"]
     if any(
         row["comment_id"] == comment_id
@@ -49,7 +56,11 @@ def finish_execution(
         or status not in ("succeeded", "failed", "uncertain")
     ):
         raise ValueError("Invalid execution outcome")
+    with writer_lock(config, state_issue):
+        _finish_execution(api, config, state_issue, number, revision, comment_id, status)
 
+
+def _finish_execution(api, config, state_issue, number, revision, comment_id, status):
     previous = load_state(api, config, state_issue)
     state = upgrade_state(previous)
     receipt = next(

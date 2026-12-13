@@ -2,6 +2,8 @@ import json
 import re
 from pathlib import Path
 
+from weather_pilot import APP_ID, MAX_AGE_HOURS, OUTPUT_PATH, REPO
+
 MAX_CONFIG_BYTES = 65536
 
 
@@ -116,6 +118,8 @@ def validate(config):
                 expected.add("workflow")
             elif kind == "repo_json":
                 expected.update({"path", "required_fields", "timestamp_field"})
+            elif kind == "weather_now":
+                expected.add("path")
             else:
                 raise ConfigError("Unsupported check kind")
             _fields(check, expected)
@@ -132,8 +136,14 @@ def validate(config):
                     r"[A-Za-z0-9_-][A-Za-z0-9_.-]*\.ya?ml", workflow
                 ):
                     raise ConfigError("Invalid workflow filename")
-            else:
+            elif kind == "repo_json":
                 _validate_json_check(check)
+            elif (
+                app["id"] != APP_ID or app["repo"].casefold() != REPO
+                or check["repo"].casefold() != REPO or check["path"] != OUTPUT_PATH
+                or check["max_age_hours"] != MAX_AGE_HOURS
+            ):
+                raise ConfigError("Invalid Weather App pilot check")
             age = check["max_age_hours"]
             if type(age) not in (int, float) or not 0 < age <= 8760:
                 raise ConfigError("Invalid workflow freshness limit")
