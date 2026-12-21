@@ -1,5 +1,7 @@
 # Apps Sentinel
 
+![Apps Sentinel: Monitor, Detect, Propose, Resolve](assets/app-sentinel-icon.png)
+
 A lightweight Python agent that checks application health
 and proposes fixes for owner approval.
 
