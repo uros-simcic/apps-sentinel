@@ -143,13 +143,14 @@ Exit codes are 0 for fresh station readings, 1 for an observed failure
 or fallback, and 2 when the response cannot establish the state. A
 failure here concerns station readings. Forecasts can still be usable.
 
-The Weather monitor workflow runs on the default branch at minute 27
-of each hour. It also runs on pushes that change the monitor or its
-workflow and can be dispatched manually. GitHub may delay or drop
-scheduled runs. The public run records only the probe result for
-public Weather App data. It requires no model or app credentials
-and has read-only repository access. Use the private control issue
-for repair proposals and approval.
+The private control workflow requests an hourly check at minute 27 UTC.
+GitHub may delay or drop runs. The job summary records station health.
+The private Weather alert thread receives a comment when a problem
+starts, changes category or clears. An unknown result cannot confirm
+recovery. Workflow success means the check and reporting completed.
+The public workflow remains available for manual and push diagnostics.
+The private workflow uses a pinned Sentinel revision. Review and update
+that pin when changing the probe. Repair approvals stay separate.
 
 
 On December 13, 2026, the pilot detected stale station readings while
