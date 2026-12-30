@@ -1,8 +1,6 @@
 name: Weather monitor
 
 on:
-  schedule:
-    - cron: "27 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
